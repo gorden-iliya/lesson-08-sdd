@@ -1,0 +1,128 @@
+{
+  "handbook/benefits-and-perks.md": [
+    "pay_and_benefits",
+    "time_off_and_leave"
+  ],
+  "handbook/getting-started.md": [
+    "hiring_and_onboarding",
+    "devices_security_and_systems"
+  ],
+  "handbook/how-we-work.md": [
+    "company_culture_and_norms",
+    "devices_security_and_systems"
+  ],
+  "handbook/making-a-career.md": [
+    "careers_titles_and_promotions",
+    "performance_and_feedback",
+    "managing_people"
+  ],
+  "handbook/managing-work-devices.md": [
+    "devices_security_and_systems",
+    "company_culture_and_norms"
+  ],
+  "handbook/moonlighting.md": [
+    "company_culture_and_norms"
+  ],
+  "handbook/our-internal-systems.md": [
+    "devices_security_and_systems"
+  ],
+  "handbook/our-rituals.md": [
+    "company_culture_and_norms",
+    "managing_people"
+  ],
+  "handbook/severance.md": [
+    "severance_and_termination"
+  ],
+  "handbook/stateFMLA.md": [
+    "time_off_and_leave"
+  ],
+  "handbook/titles-for-QA.md": [
+    "careers_titles_and_promotions",
+    "devices_security_and_systems"
+  ],
+  "handbook/titles-for-designers.md": [
+    "careers_titles_and_promotions"
+  ],
+  "handbook/titles-for-ops.md": [
+    "careers_titles_and_promotions"
+  ],
+  "handbook/titles-for-programmers.md": [
+    "careers_titles_and_promotions"
+  ],
+  "handbook/titles-for-support.md": [
+    "careers_titles_and_promotions"
+  ],
+  "manager_playbook/1-1s.md": [
+    "managing_people"
+  ],
+  "manager_playbook/README.md": [
+    "managing_people",
+    "performance_and_feedback",
+    "hiring_and_onboarding"
+  ],
+  "manager_playbook/boundaries.md": [
+    "managing_people",
+    "company_culture_and_norms"
+  ],
+  "manager_playbook/coaching.md": [
+    "managing_people",
+    "performance_and_feedback"
+  ],
+  "manager_playbook/conclusion.md": [
+    "managing_people",
+    "hiring_and_onboarding",
+    "performance_and_feedback"
+  ],
+  "manager_playbook/fundamental-resources.md": [
+    "managing_people",
+    "devices_security_and_systems",
+    "company_culture_and_norms"
+  ],
+  "manager_playbook/giving-feedback.md": [
+    "performance_and_feedback",
+    "managing_people"
+  ],
+  "manager_playbook/hiring.md": [
+    "hiring_and_onboarding"
+  ],
+  "manager_playbook/manager-standards.md": [
+    "managing_people",
+    "performance_and_feedback"
+  ],
+  "manager_playbook/multiplier-managers.md": [
+    "managing_people"
+  ],
+  "manager_playbook/navigating-difficult-conversations.md": [
+    "managing_people",
+    "performance_and_feedback",
+    "severance_and_termination"
+  ],
+  "manager_playbook/onboarding.md": [
+    "hiring_and_onboarding",
+    "managing_people",
+    "devices_security_and_systems"
+  ],
+  "manager_playbook/performance-management-model.md": [
+    "performance_and_feedback",
+    "managing_people"
+  ],
+  "manager_playbook/performance-reviews.md": [
+    "performance_and_feedback",
+    "managing_people"
+  ],
+  "manager_playbook/promotion.md": [
+    "careers_titles_and_promotions",
+    "managing_people",
+    "performance_and_feedback"
+  ],
+  "manager_playbook/recognition.md": [
+    "performance_and_feedback",
+    "managing_people",
+    "company_culture_and_norms"
+  ],
+  "manager_playbook/underperformance-and-terminations.md": [
+    "performance_and_feedback",
+    "severance_and_termination",
+    "managing_people"
+  ]
+}

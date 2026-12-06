@@ -10,38 +10,69 @@ require_env()
 
 from opensearchpy import helpers
 
-from chunker import chunk_document, frontmatter_errors
+from chunker import chunk_document, frontmatter_errors, parse_frontmatter, split_title
 from client import INDEX_NAME, embed_text, opensearch_client
+from subject_cache import cache_key, load_cache, resolve_subjects, save_cache
+from subjects import clean_subjects, tag_subjects
 
-DATA_DIR = Path(__file__).parent / "data"
+ROOT = Path(__file__).parent
+DATA_DIR = ROOT / "data"
+SUBJECT_CACHE_FILE = ROOT / "subject_tags.json"
 
 
-def build_chunks() -> list[dict]:
-    records, problems = [], []
+def load_documents() -> list[tuple[Path, str, dict]]:
+    """(path, text, Frontmatter) for every Document; exits listing every invalid one
+    before any tagging or embedding is paid for."""
+    docs, problems = [], []
     for path in sorted(DATA_DIR.rglob("*.md")):
-        rel = path.relative_to(DATA_DIR).as_posix()
-        meta, chunks = chunk_document(path.read_text(encoding="utf-8"))
+        text = path.read_text(encoding="utf-8")
+        meta, _ = parse_frontmatter(text)
         errors = frontmatter_errors(meta)
         if errors:
-            problems.append(f"  {rel}: {'; '.join(errors)}")
-            continue
-        for i, text in enumerate(chunks):
-            records.append(
-                {
-                    "text": text,
-                    "doc": rel,
-                    "chunk_id": i,
-                    "corpus": meta["corpus"],
-                    "audience": meta["audience"],
-                    "subjects": [],  # filled by Subject tagging (issue #5)
-                    "last_updated": meta["last_updated"],
-                }
-            )
-    # Report every bad Document at once, and before paying for any embeddings.
+            problems.append(f"  {cache_key(path, DATA_DIR)}: {'; '.join(errors)}")
+        docs.append((path, text, meta))
     if problems:
         raise SystemExit(
             "Invalid Frontmatter — nothing ingested:\n" + "\n".join(problems)
         )
+    return docs
+
+
+def resolve_all_subjects(docs) -> dict[str, list[str]]:
+    cache = load_cache(SUBJECT_CACHE_FILE)
+    subjects_by_doc, tagged = {}, 0
+    for path, text, _ in docs:
+        key = cache_key(path, DATA_DIR)
+        title, content = split_title(parse_frontmatter(text)[1])
+        subjects, hit = resolve_subjects(
+            key, cache, lambda t=title, c=content: tag_subjects(t, c), clean_subjects
+        )
+        if not hit:
+            tagged += 1
+            save_cache(SUBJECT_CACHE_FILE, cache)  # keep progress if a later call fails
+            print(f"  tagged {key}: {subjects}")
+        subjects_by_doc[key] = subjects
+    print(f"Subjects: {len(docs) - tagged} from cache, {tagged} newly tagged.")
+    return subjects_by_doc
+
+
+def build_chunks(docs, subjects_by_doc) -> list[dict]:
+    records = []
+    for path, text, meta in docs:
+        key = cache_key(path, DATA_DIR)
+        _, chunks = chunk_document(text)
+        for i, chunk in enumerate(chunks):
+            records.append(
+                {
+                    "text": chunk,
+                    "doc": key,
+                    "chunk_id": i,
+                    "corpus": meta["corpus"],
+                    "audience": meta["audience"],
+                    "subjects": subjects_by_doc[key],
+                    "last_updated": meta["last_updated"],
+                }
+            )
     return records
 
 
@@ -58,7 +89,7 @@ def wait_for_count(client, expected: int, timeout: int = 180) -> int:
 
 
 def main() -> None:
-    records = build_chunks()
+    docs = load_documents()
     client = opensearch_client()
     existing = client.count(index=INDEX_NAME)["count"]
     if existing:
@@ -67,8 +98,8 @@ def main() -> None:
             "would duplicate them. Run create_index.py first."
         )
 
-    docs = len({r["doc"] for r in records})
-    print(f"Chunked {docs} Documents into {len(records)} chunks; embedding...")
+    records = build_chunks(docs, resolve_all_subjects(docs))
+    print(f"Chunked {len(docs)} Documents into {len(records)} chunks; embedding...")
 
     with ThreadPoolExecutor(max_workers=8) as pool:
         vectors = list(pool.map(lambda r: embed_text(r["text"]), records))
