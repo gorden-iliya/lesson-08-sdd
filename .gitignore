@@ -3,3 +3,4 @@ data/.env
 venv/
 __pycache__/
 *.pyc
+eval_results.json

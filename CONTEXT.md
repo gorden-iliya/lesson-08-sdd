@@ -1,6 +1,6 @@
 # NovaOps Knowledge Base RAG
 
-A retrieval pipeline over NovaOps' employee handbook and manager playbook that narrows search by chunk metadata, reranks what survives, and is measured against an unfiltered, unreranked baseline.
+A retrieval pipeline over NovaOps' employee handbook and manager playbook that narrows search by chunk metadata, reranks what survives, and is measured against a baseline with no Subject/date filter and no rerank (access by Reader role is always applied).
 
 ## Language
 
@@ -71,7 +71,7 @@ One pipeline configuration scored over the question set: Baseline, Filter, Reran
 _Avoid_: Variant, mode, experiment
 
 **Baseline**:
-The Eval arm with no Subject or date filter and no Rerank, searching only `all` Chunks — plain vector top-k at the least-privileged Reader role.
+The Eval arm with no Subject or date filter and no Rerank — plain vector top-k at the question's own Reader role (access is applied in every arm).
 _Avoid_: Control, vanilla
 
 **Refusal**:

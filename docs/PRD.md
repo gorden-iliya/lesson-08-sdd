@@ -69,7 +69,7 @@ A RAG pipeline that:
 
 34. As a developer, I want the eval to loop over the shipped question set, so that every arm is scored on identical questions.
 35. As a developer, I want four arms (Baseline, Filter, Rerank, Filter + Rerank), so that I can attribute gains to filtering, reranking, or their combination.
-36. As a developer, I want Baseline and Rerank to search at the least-privileged role (`all` only), so that Baseline is a true unfiltered "before" and Rerank isolates the reranker's effect.
+36. As a developer, I want every arm — Baseline included — to search at the question's own Reader role with the access filter always on, so that security is never the variable and the comparison isolates Subjects, date and Rerank.
 37. As a developer, I want every arm to hand exactly 3 chunks (or fewer, after rerank drops) to the answerer, so that context-size differences don't confound the comparison.
 38. As a developer, I want faithfulness, context relevance and completeness scored by the provided judges, so that results are comparable with the reference.
 39. As a developer, I want completeness to reveal when reranking cut a chunk holding a required fact, so that over-aggressive reranking is visible.
@@ -110,6 +110,7 @@ Fields per chunk: k-NN vector (1024-dim, Titan V2), `text`, `doc` (relative path
 ### Access and filters
 
 - `employee` → `audience ∈ {all}`; `manager` → `audience ∈ {all, manager}`. Reader role is caller input only.
+- The access clause is applied on every Query, whatever the `filter` switch says. The `filter` switch adds only the Subjects and date clauses.
 - Subjects filter matches **any** of the chosen Subjects. Empty Planner result → no Subjects filter (role and date filters still apply).
 - Date filter: `last_updated ≥ updated_after`, only when the caller supplies it.
 - Filters are applied inside the k-NN query (pre-filter), not after retrieval.
@@ -127,16 +128,17 @@ The answerer is a plain Converse call instructed to answer only from the provide
 
 ### Refusal
 
-- Triggered when the final context is empty (answerer not called) or when the provided `refused()` heuristic matches the answer.
-- Response: a fixed "not found in the docs" notice containing a phrase `refused()` recognises, with `refused = True`.
+- Triggered when the final context is empty (answerer not called) or when the answerer replies with the fixed notice (its answer starts with "Not found in the docs").
+- The provided `refused()` heuristic is not used for this decision: its phrase list ("cannot answer", "unable to", …) also matches correct answers that quote the docs, e.g. "If you cannot answer these questions, more review is needed".
+- Response: a fixed "not found in the docs" notice containing a phrase `refused()` recognises (so graders using `refused()` still detect it), with `refused = True`.
 
 ### Eval arms
 
 | Arm | Audience | Subjects | Date | Rerank |
 |---|---|---|---|---|
-| Baseline | `all` | — | — | — |
+| Baseline | question's role | — | — | — |
 | Filter | question's role | Planner | caller | — |
-| Rerank | `all` | — | — | yes (10 → ≤3) |
+| Rerank | question's role | — | — | yes (10 → ≤3) |
 | Filter + Rerank | question's role | Planner | caller | yes (10 → ≤3) |
 
 Non-rerank arms take the top 3 by vector score. Judge scores are used as returned (no binarising). `refusal_ok = (refused == expect_refusal)`. `null` for completeness on questions with no key facts, and for all three judge metrics when the context is empty.
@@ -170,5 +172,5 @@ Non-rerank arms take the top 3 by vector score. Judge scores are used as returne
 ## Further Notes
 
 - Recreating the index permanently deletes Part 1's `novaops-kb` contents.
-- Baseline is fixed at the least-privileged role, so manager questions are expected to score poorly there — partly due to access, not just filtering. Read Baseline vs Filter with that in mind.
+- Access is constant across all four arms (each question is asked at its own Reader role), so differences between arms come only from Subjects, date and Rerank — never from what the reader is allowed to see.
 - After building: run index creation, then ingest, then the eval, then the lesson's validate-lab skill.
