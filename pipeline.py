@@ -13,22 +13,37 @@ from config import require_env
 require_env()
 
 from client import INDEX_NAME, bedrock, embed_text, opensearch_client
-from judges import refused
 
 MODEL_ID = os.environ["BEDROCK_MODEL_ID"]
 ROLES = ("employee", "manager")
+# Access is never a variable: every arm and every switch setting applies it.
+AUDIENCES_BY_ROLE = {"employee": ["all"], "manager": ["all", "manager"]}
 FINAL_K = 3
 
-# Must contain a phrase judges.refused() recognises ("does not contain").
-REFUSAL_NOTICE = "Not found in the docs: the documentation does not contain an answer to this question."
+# Must contain a phrase judges.refused() recognises ("does not contain"), so graders
+# that use refused() still see our Refusals.
+REFUSAL_PREFIX = "Not found in the docs"
+REFUSAL_NOTICE = (
+    f"{REFUSAL_PREFIX}: the documentation does not contain an answer to this question."
+)
+
+
+def is_refusal(answer: str) -> bool:
+    """Did the model reply with our notice? We don't use judges.refused() here: its
+    phrase list ("cannot answer", "unable to", ...) also matches real answers that
+    quote the docs, e.g. "If you cannot answer these questions, more review is needed"."""
+    return answer.strip().lstrip("*_# ").lower().startswith(REFUSAL_PREFIX.lower())
+
 
 ANSWER_SYSTEM_PROMPT = (
     "You answer NovaOps employee questions using ONLY the provided CONTEXT.\n"
-    "- Use no outside knowledge and do not guess.\n"
-    "- If the CONTEXT does not contain the answer, reply with exactly:\n"
-    f"  {REFUSAL_NOTICE}\n"
-    "- Otherwise answer concisely, including every relevant detail the CONTEXT gives "
-    "(numbers, conditions, limits)."
+    "- Use no outside knowledge.\n"
+    "- Answer from the CONTEXT, including partial answers. Applying a rule the "
+    "CONTEXT states to the asker's situation counts as answering from it.\n"
+    "- Include every relevant detail the CONTEXT gives (numbers, conditions, limits), "
+    "and say briefly if part of the question is not covered.\n"
+    "- Only if the CONTEXT is unrelated to the question, reply with exactly:\n"
+    f"  {REFUSAL_NOTICE}"
 )
 
 
@@ -102,13 +117,13 @@ def ask(
     if filter or rerank:
         raise NotImplementedError("filter arrives in #6/#7, rerank in #8")
 
-    # Unfiltered = least-privileged: only `all` chunks, whatever the caller's role.
-    contexts = retrieve(question, ["all"], FINAL_K)
+    # `filter` adds Planner Subjects + date (#6/#7); the role's access clause is always on.
+    contexts = retrieve(question, AUDIENCES_BY_ROLE[role], FINAL_K)
     if not contexts:
         return Answer(REFUSAL_NOTICE, contexts, refused=True)
 
     text = generate_answer(question, contexts)
-    if refused(text):
+    if is_refusal(text):
         return Answer(REFUSAL_NOTICE, contexts, refused=True)
     return Answer(text, contexts)
 
