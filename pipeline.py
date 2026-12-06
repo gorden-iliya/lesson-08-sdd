@@ -13,11 +13,9 @@ from config import require_env
 require_env()
 
 from client import INDEX_NAME, bedrock, embed_text, opensearch_client
+from filters import ROLES, build_filter
 
 MODEL_ID = os.environ["BEDROCK_MODEL_ID"]
-ROLES = ("employee", "manager")
-# Access is never a variable: every arm and every switch setting applies it.
-AUDIENCES_BY_ROLE = {"employee": ["all"], "manager": ["all", "manager"]}
 FINAL_K = 3
 
 # Must contain a phrase judges.refused() recognises ("does not contain"), so graders
@@ -65,8 +63,8 @@ def _os_client():
     return _client
 
 
-def retrieve(question: str, audiences: list[str], k: int) -> list[str]:
-    """Top-k chunk texts by vector score, restricted to the given audiences."""
+def retrieve(question: str, filter_clause: dict, k: int) -> list[str]:
+    """Top-k chunk texts by vector score among chunks matching filter_clause."""
     body = {
         "size": k,
         "_source": ["text"],
@@ -77,7 +75,7 @@ def retrieve(question: str, audiences: list[str], k: int) -> list[str]:
                     "k": k,
                     # A filter inside the knn clause is applied during the vector
                     # search (pre-filter), so we still get k hits that all match.
-                    "filter": {"terms": {"audience": audiences}},
+                    "filter": filter_clause,
                 }
             }
         },
@@ -112,31 +110,39 @@ def ask(
     filter: bool = False,
     rerank: bool = False,
 ) -> Answer:
-    if role not in ROLES:
-        raise ValueError(f"role must be one of {ROLES}, got {role!r}")
-    if filter or rerank:
-        raise NotImplementedError("filter arrives in #6/#7, rerank in #8")
+    if rerank:
+        raise NotImplementedError("rerank arrives in #8")
 
-    # `filter` adds Planner Subjects + date (#6/#7); the role's access clause is always on.
-    contexts = retrieve(question, AUDIENCES_BY_ROLE[role], FINAL_K)
+    # The access clause is always on. `filter` adds the Subject and date clauses;
+    # Subjects stay empty until the Planner (#7), i.e. no Subject narrowing.
+    subjects: list[str] = []
+    clause = build_filter(role, subjects, updated_after if filter else None)
+    contexts = retrieve(question, clause, FINAL_K)
     if not contexts:
-        return Answer(REFUSAL_NOTICE, contexts, refused=True)
+        return Answer(REFUSAL_NOTICE, contexts, subjects, refused=True)
 
     text = generate_answer(question, contexts)
     if is_refusal(text):
-        return Answer(REFUSAL_NOTICE, contexts, refused=True)
-    return Answer(text, contexts)
+        return Answer(REFUSAL_NOTICE, contexts, subjects, refused=True)
+    return Answer(text, contexts, subjects)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Ask the NovaOps knowledge base.")
     parser.add_argument("question")
     parser.add_argument("--role", required=True, choices=ROLES)
-    parser.add_argument("--updated-after", help="yyyy-MM-dd, inclusive")
+    parser.add_argument(
+        "--updated-after", help="yyyy-MM-dd, inclusive (applied with --filter)"
+    )
+    parser.add_argument(
+        "--filter", action="store_true", help="apply Subject + date filters"
+    )
     parser.add_argument("--show-context", action="store_true")
     args = parser.parse_args()
+    if args.updated_after and not args.filter:
+        parser.error("--updated-after needs --filter")
 
-    result = ask(args.question, args.role, args.updated_after)
+    result = ask(args.question, args.role, args.updated_after, filter=args.filter)
     print(f"refused: {result.refused}\n\n{result.answer}")
     if args.show_context:
         for i, c in enumerate(result.contexts, 1):
