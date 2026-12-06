@@ -1,0 +1,12 @@
+# Lesson 7 — RAG Advanced. Standalone: everything this lab needs.
+# Exact pins per the constitution (Technology Stack → Dependencies).
+boto3==1.44.19
+python-dotenv==1.2.4
+# OpenSearch Python client. Talks to Amazon OpenSearch Serverless over HTTPS and
+# ships AWSV4SignerAuth for SigV4 request signing — so no separate signing lib is
+# needed. The reranker and eval judges call Nova through boto3 (no extra deps).
+opensearch-py==3.2.0
+
+# Dev tooling: unit tests and lint/format gate.
+pytest==9.2.0
+ruff==0.17.6
