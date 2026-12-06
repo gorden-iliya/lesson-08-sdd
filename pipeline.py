@@ -1,0 +1,132 @@
+"""Query -> context -> grounded answer or Refusal. One entry point, ask(), so the
+eval can run every arm through the same code by flipping `filter` / `rerank`.
+
+CLI:  python pipeline.py "How much severance do I get?" --role employee
+"""
+
+import argparse
+import os
+from dataclasses import dataclass, field
+
+from config import require_env
+
+require_env()
+
+from client import INDEX_NAME, bedrock, embed_text, opensearch_client
+from judges import refused
+
+MODEL_ID = os.environ["BEDROCK_MODEL_ID"]
+ROLES = ("employee", "manager")
+FINAL_K = 3
+
+# Must contain a phrase judges.refused() recognises ("does not contain").
+REFUSAL_NOTICE = "Not found in the docs: the documentation does not contain an answer to this question."
+
+ANSWER_SYSTEM_PROMPT = (
+    "You answer NovaOps employee questions using ONLY the provided CONTEXT.\n"
+    "- Use no outside knowledge and do not guess.\n"
+    "- If the CONTEXT does not contain the answer, reply with exactly:\n"
+    f"  {REFUSAL_NOTICE}\n"
+    "- Otherwise answer concisely, including every relevant detail the CONTEXT gives "
+    "(numbers, conditions, limits)."
+)
+
+
+@dataclass
+class Answer:
+    answer: str
+    contexts: list[str]
+    subjects: list[str] = field(default_factory=list)
+    refused: bool = False
+
+
+_client = None
+
+
+def _os_client():
+    global _client
+    if _client is None:
+        _client = opensearch_client()
+    return _client
+
+
+def retrieve(question: str, audiences: list[str], k: int) -> list[str]:
+    """Top-k chunk texts by vector score, restricted to the given audiences."""
+    body = {
+        "size": k,
+        "_source": ["text"],
+        "query": {
+            "knn": {
+                "embedding": {
+                    "vector": embed_text(question),
+                    "k": k,
+                    # A filter inside the knn clause is applied during the vector
+                    # search (pre-filter), so we still get k hits that all match.
+                    "filter": {"terms": {"audience": audiences}},
+                }
+            }
+        },
+    }
+    hits = _os_client().search(index=INDEX_NAME, body=body)["hits"]["hits"]
+    return [h["_source"]["text"] for h in hits]
+
+
+def generate_answer(question: str, contexts: list[str]) -> str:
+    """One Converse call that answers strictly from the given context."""
+    context = "\n\n".join(f"[{i + 1}] {c}" for i, c in enumerate(contexts))
+    resp = bedrock.converse(
+        modelId=MODEL_ID,
+        system=[{"text": ANSWER_SYSTEM_PROMPT}],
+        messages=[
+            {
+                "role": "user",
+                "content": [{"text": f"CONTEXT:\n{context}\n\nQUESTION: {question}"}],
+            }
+        ],
+        inferenceConfig={"temperature": 0.0, "maxTokens": 800},
+    )
+    blocks = resp["output"]["message"]["content"]
+    return "".join(b.get("text", "") for b in blocks).strip()
+
+
+def ask(
+    question: str,
+    role: str,
+    updated_after: str | None = None,
+    *,
+    filter: bool = False,
+    rerank: bool = False,
+) -> Answer:
+    if role not in ROLES:
+        raise ValueError(f"role must be one of {ROLES}, got {role!r}")
+    if filter or rerank:
+        raise NotImplementedError("filter arrives in #6/#7, rerank in #8")
+
+    # Unfiltered = least-privileged: only `all` chunks, whatever the caller's role.
+    contexts = retrieve(question, ["all"], FINAL_K)
+    if not contexts:
+        return Answer(REFUSAL_NOTICE, contexts, refused=True)
+
+    text = generate_answer(question, contexts)
+    if refused(text):
+        return Answer(REFUSAL_NOTICE, contexts, refused=True)
+    return Answer(text, contexts)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Ask the NovaOps knowledge base.")
+    parser.add_argument("question")
+    parser.add_argument("--role", required=True, choices=ROLES)
+    parser.add_argument("--updated-after", help="yyyy-MM-dd, inclusive")
+    parser.add_argument("--show-context", action="store_true")
+    args = parser.parse_args()
+
+    result = ask(args.question, args.role, args.updated_after)
+    print(f"refused: {result.refused}\n\n{result.answer}")
+    if args.show_context:
+        for i, c in enumerate(result.contexts, 1):
+            print(f"\n--- context {i} ---\n{c[:400]}...")
+
+
+if __name__ == "__main__":
+    main()
