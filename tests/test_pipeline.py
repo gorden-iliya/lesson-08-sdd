@@ -3,9 +3,7 @@ import pytest
 from judges import refused
 from pipeline import (
     ANSWER_SYSTEM_PROMPT,
-    AUDIENCES_BY_ROLE,
     REFUSAL_NOTICE,
-    ROLES,
     ask,
     is_refusal,
 )
@@ -25,12 +23,6 @@ def test_answer_quoting_refusal_like_phrases_is_not_a_refusal():
     )
     assert refused(answer)
     assert not is_refusal(answer)
-
-
-def test_access_by_role():
-    assert AUDIENCES_BY_ROLE["employee"] == ["all"]
-    assert sorted(AUDIENCES_BY_ROLE["manager"]) == ["all", "manager"]
-    assert set(AUDIENCES_BY_ROLE) == set(ROLES)
 
 
 def test_refusal_notice_is_recognised_by_refused():

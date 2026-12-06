@@ -25,8 +25,11 @@ def test_refusal_ok_compares_with_expectation():
     assert score(EMPLOYEE_Q, [], "", refused=False)["refusal_ok"] is False
 
 
-def test_baseline_arm_config():
-    assert ARMS[0] == Arm("Baseline", filter=False, rerank=False)
+def test_arm_configs():
+    assert ARMS[:2] == [
+        Arm("Baseline", filter=False, rerank=False),
+        Arm("Filter", filter=True, rerank=False),
+    ]
 
 
 def test_table_has_one_row_per_arm_and_na_for_empty_metric():

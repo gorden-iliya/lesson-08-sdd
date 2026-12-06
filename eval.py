@@ -33,6 +33,7 @@ class Arm:
 
 ARMS = [
     Arm("Baseline", filter=False, rerank=False),
+    Arm("Filter", filter=True, rerank=False),
 ]
 
 
