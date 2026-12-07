@@ -50,3 +50,19 @@ def test_question_file_loads_in_order():
     questions = load_questions()
     assert len(questions) == 10
     assert questions[0]["id"] == "SEV_3YR"
+
+
+def test_lever_questions_exercise_date_and_subjects():
+    from datetime import date
+
+    from eval import ROOT, load_questions
+
+    qs = load_questions(ROOT / "data" / "eval_questions_levers.jsonl")
+    by_lever = {}
+    for q in qs:
+        by_lever.setdefault(q["lever"], []).append(q)
+        assert q["audience"] in ("employee", "manager")
+        assert q["expect_refusal"] or q["key_facts"]
+    assert set(by_lever) == {"date", "subjects"}
+    for q in by_lever["date"]:
+        date.fromisoformat(q["updated_after"])  # yyyy-MM-dd

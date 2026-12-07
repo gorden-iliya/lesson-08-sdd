@@ -144,6 +144,20 @@ The answerer is a plain Converse call instructed to answer only from the provide
 
 Non-rerank arms take the top 3 by vector score. Judge scores are used as returned (no binarising). `refusal_ok = (refused == expect_refusal)`. `null` for completeness on questions with no key facts, and for all three judge metrics when the context is empty.
 
+#### Lever questions
+
+The shipped set (`data/eval_questions.jsonl`) has no `updated_after` and few questions where Subjects change the top 3, so the Filter arm's levers are exercised by a separate set, `data/eval_questions_levers.jsonl` (run with `python eval.py --questions data/eval_questions_levers.jsonl --out eval_results_levers.json`). Each row carries `lever` and a `note` explaining why it moves:
+
+| Question | Lever | What it checks |
+|---|---|---|
+| DATE_SEV_OLD | date | `updated_after` 2025-01-01 excludes `severance.md` (2024-01-29) → Refusal expected |
+| DATE_PTO_BOUNDARY | date | `updated_after` 2025-03-07 = `benefits-and-perks.md`'s date → kept (inclusive bound) |
+| DATE_PTO_AFTER | date | `updated_after` 2025-03-08 excludes it → Refusal expected |
+| SUBJ_FIRST_WEEK | Subjects | unfiltered top 3 pulls in `how-we-work` / `benefits-and-perks`; Subjects keep it to `getting-started` |
+| SUBJ_ONBOARD_EQUIP | Subjects | unfiltered top 3 includes a `titles-for-ops` chunk; Subjects replace it |
+
+Baseline and Rerank ignore the date (only `filter` applies it), so they answer the DATE_* Refusal questions — that gap is the date lever's effect. Result at merge: Baseline 0.60 / Filter 1.00 `refusal_ok`; context relevance 0.67 → 1.00; completeness 0.50 → 0.85.
+
 ### Configuration
 
 `.env` loaded via `load_dotenv(find_dotenv())`; required: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `BEDROCK_MODEL_ID`, `BEDROCK_EMBEDDING_MODEL_ID`, `OPENSEARCH_COLLECTION`. Missing any → stop with a message; never default.

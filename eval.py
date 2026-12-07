@@ -4,8 +4,11 @@ Adding an arm = adding one Arm(...) to ARMS. Every arm runs through pipeline.ask
 so the only differences between arms are the switches below.
 
 Run:  python eval.py            -> prints the arm x metric table, writes eval_results.json
+      python eval.py --questions data/eval_questions_levers.jsonl \
+                     --out eval_results_levers.json   -> the date / Subject lever set
 """
 
+import argparse
 import json
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -128,7 +131,12 @@ def rerank_failure_report(details: dict[str, list[dict]]) -> list[str]:
 
 
 def main() -> None:
-    questions = load_questions()
+    parser = argparse.ArgumentParser(description="Score every Eval arm.")
+    parser.add_argument("--questions", type=Path, default=QUESTIONS_FILE)
+    parser.add_argument("--out", type=Path, default=RESULTS_FILE)
+    args = parser.parse_args()
+
+    questions = load_questions(args.questions)
     # results["arms"][arm] is exactly the PRD shape {metric: [...]}; the per-question
     # answers, contexts, Subjects and refusal flags live beside it under "details".
     results = {"arms": {}, "details": {}}
@@ -141,8 +149,8 @@ def main() -> None:
     print("\n" + format_table(results["arms"]))
     for line in rerank_failure_report(results["details"]):
         print(line)
-    RESULTS_FILE.write_text(json.dumps(results, indent=2), encoding="utf-8")
-    print(f"\nFull results written to {RESULTS_FILE.name}")
+    args.out.write_text(json.dumps(results, indent=2), encoding="utf-8")
+    print(f"\nFull results written to {args.out}")
 
 
 if __name__ == "__main__":
