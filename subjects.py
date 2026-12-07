@@ -24,11 +24,13 @@ SUBJECTS: dict[str, str] = {
     "company_culture_and_norms": "How NovaOps works: values, rituals, communication and remote-work norms, conduct — including moonlighting, side jobs, outside work and conflicts of interest.",
 }
 SUBJECT_NAMES = tuple(SUBJECTS)
+# The one enum list both tools embed — the same object, so tagger and Planner can't drift.
+SUBJECT_ENUM = list(SUBJECT_NAMES)
 
 
 def subjects_tool(name: str, description: str, min_items: int) -> dict:
     """Converse tool spec whose only field is a Subject list restricted to the enum.
-    Shared with the Planner (`pick_subjects`, 0-3 items)."""
+    Shared by `tag_subjects` (1-3 items) and the Planner's `pick_subjects` (0-3)."""
     return {
         "toolSpec": {
             "name": name,
@@ -41,7 +43,7 @@ def subjects_tool(name: str, description: str, min_items: int) -> dict:
                     "properties": {
                         "subjects": {
                             "type": "array",
-                            "items": {"type": "string", "enum": list(SUBJECT_NAMES)},
+                            "items": {"type": "string", "enum": SUBJECT_ENUM},
                             "minItems": min_items,
                             "maxItems": 3,
                             "uniqueItems": True,
@@ -78,29 +80,30 @@ def clean_subjects(raw, max_items: int = 3) -> list[str]:
     return out[:max_items]
 
 
-def tag_subjects(title: str, text: str) -> list[str]:
-    """One forced `tag_subjects` call for a whole Document -> 1-3 Subjects."""
-    words = text.split()
-    excerpt = " ".join(words[:MAX_TAG_WORDS])
+def call_subjects_tool(tool: dict, system_prompt: str, user_text: str) -> list[str]:
+    """One Converse call forced to answer through `tool` -> cleaned Subject list
+    (possibly empty)."""
+    name = tool["toolSpec"]["name"]
     resp = bedrock.converse(
         modelId=MODEL_ID,
-        system=[{"text": TAG_SYSTEM_PROMPT}],
-        messages=[
-            {
-                "role": "user",
-                "content": [{"text": f"TITLE: {title}\n\nDOCUMENT:\n{excerpt}"}],
-            }
-        ],
+        system=[{"text": system_prompt}],
+        messages=[{"role": "user", "content": [{"text": user_text}]}],
         # Forcing the tool means the reply is always structured {subjects: [...]}.
-        toolConfig={
-            "tools": [TAG_TOOL],
-            "toolChoice": {"tool": {"name": "tag_subjects"}},
-        },
+        toolConfig={"tools": [tool], "toolChoice": {"tool": {"name": name}}},
         inferenceConfig={"temperature": 0.0},
     )
     for block in resp["output"]["message"]["content"]:
         if "toolUse" in block:
-            subjects = clean_subjects(block["toolUse"]["input"].get("subjects"))
-            if subjects:
-                return subjects
-    raise RuntimeError(f"tag_subjects returned no valid Subject for '{title}'")
+            return clean_subjects(block["toolUse"]["input"].get("subjects"))
+    return []
+
+
+def tag_subjects(title: str, text: str) -> list[str]:
+    """One forced `tag_subjects` call for a whole Document -> 1-3 Subjects."""
+    excerpt = " ".join(text.split()[:MAX_TAG_WORDS])
+    subjects = call_subjects_tool(
+        TAG_TOOL, TAG_SYSTEM_PROMPT, f"TITLE: {title}\n\nDOCUMENT:\n{excerpt}"
+    )
+    if not subjects:
+        raise RuntimeError(f"tag_subjects returned no valid Subject for '{title}'")
+    return subjects
