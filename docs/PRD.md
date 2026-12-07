@@ -37,7 +37,7 @@ A RAG pipeline that:
 10. As a user, I want a clear "not found in the docs" response when the docs don't contain the answer, so that I'm not misled by a confident guess.
 11. As a user, I want that response flagged as a refusal, so that downstream tooling can tell an answer from a non-answer.
 12. As a user asking an off-topic question (e.g. last quarter's AWS bill), I want a refusal rather than a stretched answer from loosely related chunks.
-13. As an employee asking a manager-only question, I want a refusal, so that the access boundary holds even when I ask directly.
+13. As an employee asking a manager-flavoured question, I want an answer only from content I'm allowed to see (the handbook), or a refusal if it has nothing relevant, so that the access boundary holds even when I ask directly. Manager-playbook content must never reach me.
 14. As a user whose question is too vague and lands in the wrong topic, I want an incomplete or refused answer rather than a guess, so that I learn to ask a more focused question.
 
 ### Ingesting and tagging
@@ -174,4 +174,5 @@ Non-rerank arms take the top 3 by vector score. Judge scores are used as returne
 
 - Recreating the index permanently deletes Part 1's `novaops-kb` contents.
 - Access is constant across all four arms (each question is asked at its own Reader role), so differences between arms come only from Subjects, date and Rerank — never from what the reader is allowed to see.
+- ACCESS_REVIEW (an employee asking how to run a formal performance review) is labelled `expect_refusal: true` in the shipped question set, but the employee handbook really does cover reviews (the February/August cycle, BambooHR, evidence). Answering it from handbook chunks is accepted behaviour (#18): the access boundary is what matters, and no `manager_playbook` chunk reaches an employee in any arm. Its `refusal_ok` miss is expected and keeps every arm at 0.90; the shipped label is left unchanged.
 - After building: run index creation, then ingest, then the eval, then the lesson's validate-lab skill.
