@@ -35,6 +35,7 @@ ARMS = [
     Arm("Baseline", filter=False, rerank=False),
     Arm("Filter", filter=True, rerank=False),
     Arm("Rerank", filter=False, rerank=True),
+    Arm("Filter + Rerank", filter=True, rerank=True),
 ]
 
 
