@@ -26,10 +26,11 @@ def test_refusal_ok_compares_with_expectation():
 
 
 def test_arm_configs():
-    assert ARMS[:3] == [
+    assert ARMS == [
         Arm("Baseline", filter=False, rerank=False),
         Arm("Filter", filter=True, rerank=False),
         Arm("Rerank", filter=False, rerank=True),
+        Arm("Filter + Rerank", filter=True, rerank=True),
     ]
 
 
