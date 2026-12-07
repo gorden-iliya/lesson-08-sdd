@@ -14,6 +14,7 @@ require_env()
 
 from client import INDEX_NAME, bedrock, embed_text, opensearch_client
 from filters import ROLES, build_filter
+from planner import pick_subjects
 
 MODEL_ID = os.environ["BEDROCK_MODEL_ID"]
 FINAL_K = 3
@@ -110,12 +111,14 @@ def ask(
     filter: bool = False,
     rerank: bool = False,
 ) -> Answer:
+    if role not in ROLES:  # checked before any model call is paid for
+        raise ValueError(f"role must be one of {ROLES}, got {role!r}")
     if rerank:
         raise NotImplementedError("rerank arrives in #8")
 
-    # The access clause is always on. `filter` adds the Subject and date clauses;
-    # Subjects stay empty until the Planner (#7), i.e. no Subject narrowing.
-    subjects: list[str] = []
+    # The access clause is always on. `filter` adds the Planner's Subjects (an
+    # empty pick adds no Subject clause) and the caller's date.
+    subjects = pick_subjects(question) if filter else []
     clause = build_filter(role, subjects, updated_after if filter else None)
     contexts = retrieve(question, clause, FINAL_K)
     if not contexts:
