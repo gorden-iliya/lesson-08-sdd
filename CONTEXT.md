@@ -61,7 +61,7 @@ The Chunks returned by the first-stage vector search, before reranking (10 of th
 _Avoid_: Shortlist, hits
 
 **Rerank**:
-A single pass that scores each Chunk in the Candidate pool 0.0–1.0 for semantic fit to the question and keeps the best (up to 3) as the final context. No retries, no query rewriting.
+A single pass that scores each Chunk in the Candidate pool 0.0–1.0 for semantic fit to the question and keeps the best (up to 3, at most 2 from any one Document) as the final context. No retries, no query rewriting.
 _Avoid_: Re-sort, re-retrieve
 
 ### Evaluation

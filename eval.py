@@ -34,6 +34,7 @@ class Arm:
 ARMS = [
     Arm("Baseline", filter=False, rerank=False),
     Arm("Filter", filter=True, rerank=False),
+    Arm("Rerank", filter=False, rerank=True),
 ]
 
 
@@ -75,8 +76,10 @@ def run_question(arm: Arm, question: dict) -> dict:
         "role": role,
         "answer": result.answer,
         "contexts": result.contexts,
+        "sources": result.sources,
         "subjects": result.subjects,
         "refused": result.refused,
+        "rerank_failed": result.rerank_failed,
         "expect_refusal": question["expect_refusal"],
         "scores": score(question, result.contexts, result.answer, result.refused),
     }
@@ -109,6 +112,20 @@ def format_table(arms: dict[str, dict]) -> str:
     return "\n".join(lines)
 
 
+def rerank_failure_report(details: dict[str, list[dict]]) -> list[str]:
+    """One warning line per arm where the `rank` call failed: those questions were
+    scored as Refusals because of a model/Bedrock problem, not the docs."""
+    lines = []
+    for arm_name, rows in details.items():
+        failed = [d["id"] for d in rows if d.get("rerank_failed")]
+        if failed:
+            lines.append(
+                f"WARNING {arm_name}: rerank failed on {len(failed)} question(s), "
+                f"scored as Refusals: {', '.join(failed)}"
+            )
+    return lines
+
+
 def main() -> None:
     questions = load_questions()
     # results["arms"][arm] is exactly the PRD shape {metric: [...]}; the per-question
@@ -121,6 +138,8 @@ def main() -> None:
         )
 
     print("\n" + format_table(results["arms"]))
+    for line in rerank_failure_report(results["details"]):
+        print(line)
     RESULTS_FILE.write_text(json.dumps(results, indent=2), encoding="utf-8")
     print(f"\nFull results written to {RESULTS_FILE.name}")
 

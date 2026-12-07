@@ -17,7 +17,7 @@ A RAG pipeline that:
 
 1. Ingests every **Document** into the existing OpenSearch collection as overlapping **Chunks**, each carrying the Document's **Frontmatter** (`audience`, `corpus`, `last_updated`) and its **Subjects** as filterable metadata.
 2. At query time, takes a **Query** (question + required **Reader role** + optional **Last updated** cutoff), lets a **Planner** choose Subjects, and filters retrieval by role, Subjects and date.
-3. **Reranks** a **Candidate pool** of 10 down to at most 3 chunks, dropping weak candidates.
+3. **Reranks** a **Candidate pool** of 10 down to at most 3 chunks (at most 2 per Document), dropping weak candidates.
 4. Answers strictly from that context, or returns a **Refusal** when the docs don't contain the answer.
 5. Measures four **Eval arms** — **Baseline**, Filter, Rerank, Filter + Rerank — with the three provided LLM judges plus a refusal check, so the contribution of each lever is visible.
 
@@ -60,7 +60,8 @@ A RAG pipeline that:
 ### Reranking
 
 29. As a user, I want the system to consider 10 candidates and keep only the best 3, so that the answer sees the most relevant context without noise.
-30. As a user, I want candidates scoring below 0.3 discarded even if that leaves fewer than 3, so that weak context doesn't drag the answer off-topic.
+29a. As a user asking a question that spans two Documents (e.g. severance owed to a report being terminated), I want at most 2 of the 3 kept chunks to come from any one Document, so that one Document can't crowd out another the answer also needs.
+30. As a user, I want candidates scoring below 0.3 discarded even if that leaves fewer than 3 — the per-Document cap never pads with weaker chunks — so that weak context doesn't drag the answer off-topic.
 31. As a user, I want a refusal when no candidate survives reranking, so that I'm told the docs don't cover it.
 32. As an operator, I want reranking done in a single model call returning a fixed `[{index, score}]` list, so that it's cheap and deterministic to parse.
 33. As an operator, I want no retries or query rewriting in reranking, so that behaviour is predictable and the eval measures one clean pass.
@@ -77,7 +78,7 @@ A RAG pipeline that:
 41. As a developer, I want results per arm as `{"faithfulness": [], "context_relevance": [], "completeness": [], "refusal_ok": []}` with one entry per question in file order, so that I can line results up with questions.
 42. As a developer, I want `null` where a metric doesn't apply (no key facts, or no context), excluded from averages, so that refusals don't distort quality scores.
 43. As a developer, I want a printed arm × metric averages table, so that I can read the outcome at a glance.
-44. As a developer, I want the full results — including each answer, its context, chosen Subjects and refusal flag — saved to a JSON file, so that I can inspect individual failures.
+44. As a developer, I want the full results — including each answer, its context with each chunk's source (`doc`, `chunk_id`, vector score, and rerank score when reranked), chosen Subjects and refusal flag — saved to a JSON file, so that I can inspect individual failures.
 
 ### Configuration and operations
 
@@ -100,7 +101,7 @@ Deep, pure modules extracted for isolation and testing:
 
 - **Chunker** — Document text → Frontmatter dict + list of chunk texts (250 words, 50 overlap, stride 200; tail < 50 words merged; title prefix).
 - **Filter builder** — (role, Subjects, updated_after) → OpenSearch filter clause.
-- **Rerank selector** — `rank` tool output → kept candidates (score ≥ 0.3, top 3, may be empty).
+- **Rerank selector** — `rank` tool output → kept candidates: drop score < 0.3, sort descending, fill up to 3 taking at most 2 per Document; never pads, so it may return fewer than 3 or none.
 - **Subject cache** — load / lookup / write keyed by path relative to the data folder.
 
 ### Index schema
@@ -153,7 +154,7 @@ Non-rerank arms take the top 3 by vector score. Judge scores are used as returne
 - Unit tests (pytest) for the four pure modules:
   - **Chunker** — window sizes and overlap; tail merge; Frontmatter parsed and removed from text; title prefix present.
   - **Filter builder** — employee vs manager audience sets; Subjects present vs empty (no clause); date clause only when supplied, inclusive bound.
-  - **Rerank selector** — threshold drop at 0.3; top-3 ordering; fewer than 3 survivors; empty result.
+  - **Rerank selector** — threshold drop at 0.3; top-3 ordering; fewer than 3 survivors; empty result; 2-per-Document cap; no padding; malformed tool entries ignored.
   - **Subject cache** — hit skips tagging; miss writes the entry; keys are relative paths.
 - Model-calling functions and the end-to-end pipeline are verified by running the eval against the live collection — no mocks of Bedrock/OpenSearch.
 - No prior test art exists in this slate.
